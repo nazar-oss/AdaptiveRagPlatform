@@ -97,7 +97,10 @@ public class StudyAssistant
         AIAgent agent = _client.AsAIAgent(
             instructions: PromptStore.Load(version, "answer.md"),
             name: "AdaptiveRagAssistant",
-            tools: [AIFunctionFactory.Create(tools.GetMaterialInfo, name: "get_material_info")]);
+            tools: [
+                    AIFunctionFactory.Create(tools.GetMaterialInfo, name: "get_material_info"),
+                    AIFunctionFactory.Create(tools.SearchLectureNotes, name: "search_lecture_notes")
+            ]);
 
         var run = await agent.RunAsync(text, options: new ChatClientAgentRunOptions(
             new ChatOptions { Temperature = 0f }));

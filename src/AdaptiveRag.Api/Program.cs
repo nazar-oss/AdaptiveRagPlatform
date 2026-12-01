@@ -14,10 +14,13 @@ builder.Services.AddDbContext<AdaptiveRagDbContext>(opt =>
 builder.Services.Configure<AiOptions>(builder.Configuration.GetSection("Ai"));
 builder.Services.AddScoped<StudyAssistant>();
 builder.Services.AddScoped<PromptEvaluator>();
+builder.Services.AddCors(opt => opt.AddDefaultPolicy(p => 
+p.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
 
 var app = builder.Build();
 
-// Заповнення тестових даних для перевірки function calling (матеріали 101 та 102)
+app.UseCors();
+
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AdaptiveRagDbContext>();
@@ -59,12 +62,27 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
+//app.UseHttpsRedirection();
 app.UseAuthorization();
 app.MapControllers();
 
-app.MapPost("/api/ai/assistant", async (AssistantRequest r, StudyAssistant ai) =>
-    Results.Ok(await ai.HandleAsync(r.Text)));
+app.MapPost("/api/ai/assistant", async (HttpContext ctx, StudyAssistant ai) =>
+{
+    try
+    {
+        var req = await ctx.Request.ReadFromJsonAsync<AssistantRequest>();
+        if (req is null || string.IsNullOrWhiteSpace(req.Text))
+            return Results.BadRequest("Порожній запит (Text is required)");
+
+        var result = await ai.HandleAsync(req.Text);
+        return Results.Ok(result);
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[AI ERROR]: {ex}");
+        return Results.Problem(ex.Message);
+    }
+});
 
 if (args.Contains("--eval"))
 {
