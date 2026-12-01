@@ -1,4 +1,4 @@
-# AdaptiveRagPlatform — База знань проєкту (С.2.4)
+# AdaptiveRagPlatform 
 
 Модуль індексації та семантичного пошуку (`src/KnowledgeBase.Indexer`) для освітньої платформи **AdaptiveRagPlatform**.
 
