@@ -1,7 +1,148 @@
 ﻿@page "/"
+@rendermode InteractiveServer
+@using System.Net.Http.Json
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Adaptive RAG Platform</PageTitle>
 
-<h1>Hello, world!</h1>
+<div class="container mt-4" style="max-width: 850px;">
+    <h2>🎓 Адаптивна освітня RAG-платформа</h2>
+    <p class="text-muted">Генерація тестів за конспектами лекцій та AI-перевірка розгорнутих відповідей</p>
 
-Welcome to your new app.
+    <div class="card mb-4 shadow-sm">
+        <div class="card-header bg-primary text-white">
+            <strong>1. Генерація завдання за матеріалами курсу</strong>
+        </div>
+        <div class="card-body">
+            <div class="row g-2 mb-3">
+                <div class="col-md-8">
+                    <label class="form-label">Тема або назва лекції (напр. <i>Векторні бази даних</i> або <i>матеріал 102</i>):</label>
+                    <input class="form-control" @bind="topic" placeholder="Введіть тему..." />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Рівень складності:</label>
+                    <select class="form-select" @bind="difficulty">
+                        <option value="Базовий">Базовий</option>
+                        <option value="Середній">Середній</option>
+                        <option value="Складний">Складний</option>
+                    </select>
+                </div>
+            </div>
+            <button class="btn btn-primary" @onclick="GenerateQuestion" disabled="@isLoading">
+                @(isLoading ? "Агент шукає в лекціях..." : "Згенерувати питання")
+            </button>
+
+            @if (!string.IsNullOrWhiteSpace(generatedQuestion))
+            {
+                <div class="alert alert-info mt-3 mb-0">
+                    <h5>Згенероване завдання:</h5>
+                    <div style="white-space: pre-wrap;">@generatedQuestion</div>
+                    @if (usedTools.Any())
+                    {
+                        <hr />
+                        <small class="text-muted">Викликані RAG-інструменти: @string.Join(", ", usedTools)</small>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header bg-success text-white">
+            <strong>2. Перевірка розгорнутої відповіді студента (AI-Агент)</strong>
+        </div>
+        <div class="card-body">
+            <div class="mb-3">
+                <label class="form-label">Ваша відповідь на запитання:</label>
+                <textarea class="form-control" rows="4" @bind="studentAnswer" placeholder="Напишіть розгорнуту відповідь тут..."></textarea>
+            </div>
+            <button class="btn btn-success" @onclick="GradeAnswer" disabled="@(isLoading || string.IsNullOrWhiteSpace(studentAnswer))">
+                @(isLoading ? "Перевірка відповіді..." : "Відправити на перевірку")
+            </button>
+
+            @if (!string.IsNullOrWhiteSpace(gradingFeedback))
+            {
+                <div class="alert alert-light border mt-3 mb-0">
+                    <h5>Результат оцінювання:</h5>
+                    <div style="white-space: pre-wrap;">@gradingFeedback</div>
+                </div>
+            }
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger mt-3">@errorMessage</div>
+    }
+</div>
+
+@code {
+    private const string ApiUrl = "http://localhost:5011/api/ai/assistant";
+
+    private string topic = "Векторні бази даних та RAG-системи";
+    private string difficulty = "Середній";
+    private string generatedQuestion = "";
+    private string studentAnswer = "";
+    private string gradingFeedback = "";
+    private string errorMessage = "";
+    private List<string> usedTools = new();
+    private bool isLoading = false;
+
+    private async Task GenerateQuestion()
+    {
+        isLoading = true;
+        errorMessage = "";
+        gradingFeedback = "";
+
+        var prompt = $"Використай пошук по лекціях (search_lecture_notes або get_material_info) за темою '{topic}'. " +
+                     $"На основі знайденого матеріалу сформулюй 1 тестове завдання з 4 варіантами відповіді та 1 відкрите питання рівня '{difficulty}'.";
+
+        var res = await CallApi(prompt);
+        if (res != null)
+        {
+            generatedQuestion = res.Answer;
+            usedTools = res.ToolCalls ?? [];
+        }
+        isLoading = false;
+    }
+
+    private async Task GradeAnswer()
+    {
+        isLoading = true;
+        errorMessage = "";
+
+        var prompt = $"Перевір відповідь студента на завдання.\n" +
+                     $"Завдання: {generatedQuestion}\n" +
+                     $"Відповідь студента: {studentAnswer}\n" +
+                     $"Звір відповідь із конспектами через search_lecture_notes. Вистав оцінку від 1 до 12 балів, вкажи що правильно, а що пропущено.";
+
+        var res = await CallApi(prompt);
+        if (res != null)
+        {
+            gradingFeedback = res.Answer;
+        }
+        isLoading = false;
+    }
+
+    private async Task<AssistantDto?> CallApi(string text)
+    {
+        try
+        {
+            using var http = new HttpClient();
+            var response = await http.PostAsJsonAsync(ApiUrl, new { text = text });
+            if (!response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync();
+                errorMessage = $"Помилка API ({response.StatusCode}) на {ApiUrl}: {body}";
+                return null;
+            }
+            return await response.Content.ReadFromJsonAsync<AssistantDto>();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Не вдалося з'єднатися з API ({ApiUrl}). Переконайтеся, що AdaptiveRag.Api запущено. Деталі: {ex.Message}";
+            return null;
+        }
+    }
+
+    private record AssistantDto(string Answer, List<string>? ToolCalls, long InputTokens, long OutputTokens);
+}
