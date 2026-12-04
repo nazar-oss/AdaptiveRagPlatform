@@ -2,8 +2,18 @@ using AdaptiveRag.Api.Ai;
 using AdaptiveRag.Data;
 using AdaptiveRag.Data.Entities;
 using Microsoft.EntityFrameworkCore;
+using Pgvector.EntityFrameworkCore;
+using AdaptiveRag.Api.Rag;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddDbContext<RagDbContext>(o => o.UseNpgsql(
+builder.Configuration.GetConnectionString("VectorStore"), n => n.UseVector()));
+builder.Services.AddHttpClient<EmbeddingService>();
+builder.Services.AddScoped<IndexingService>();
+builder.Services.AddScoped<RetrievalService>();
+
+
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
@@ -90,6 +100,10 @@ if (args.Contains("--eval"))
     await evalScope.ServiceProvider.GetRequiredService<PromptEvaluator>().RunAsync();
     return;
 }
+
+app.MapPost("/api/rag/reindex", (IndexingService s) => s.IndexAsync());
+app.MapPost("/api/rag/search", (SearchRequest r, RetrievalService s) =>
+    s.SearchAsync(r.Query, r.TopK, r.Category));
 
 app.Run();
 

@@ -1,0 +1,15 @@
+services:
+  vectordb:
+    image: pgvector/pgvector:pg17
+    container_name: rag-vectordb
+    environment:
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: rag_pass
+      POSTGRES_DB: rag
+    ports:
+      - "5433:5432"
+    volumes:
+      - rag_data:/var/lib/postgresql/data
+
+volumes:
+  rag_data:
