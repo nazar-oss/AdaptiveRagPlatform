@@ -20,5 +20,4 @@
 
 ### 1. Налаштування API-ключа Cohere
 Ключ не зберігається в репозиторії з міркувань безпеки. Перед запуском задайте змінну середовища у терміналі (PowerShell):
-```powershell
-$env:COHERE_API_KEY="cohere_BjB4Ah82umJkFbRSgqSg4E4KGwaoWEXyf6DIh9RU4Damvs"
+```powershel
